@@ -77,6 +77,20 @@ def test_system_mechanism_leak_is_suppressed() -> None:
     )
 
 
+def test_hyphenated_wake_event_leak_is_suppressed() -> None:
+    assert wake.validate_composition("Wake-event accepted", preview="preview") is None
+
+
+def test_silence_sentinel_with_explanation_is_suppressed() -> None:
+    assert (
+        wake.validate_composition(
+            f"{wake.SILENT}\nExplanation",
+            preview="preview",
+        )
+        is None
+    )
+
+
 def test_generation_failure_has_no_template_fallback() -> None:
     def fail(_prompt: str) -> str:
         raise RuntimeError("model unavailable")

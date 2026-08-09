@@ -20,6 +20,33 @@ locking, delivery receipts, retries, channel authorization, and scheduling—are
 intentionally outside this small module. They require their own reviewed host
 adapter and must not be inferred from this reference boundary.
 
+## Reviewed Hermes host adapter
+
+`scripts/ambientwill-hermes-bridge.py` is the reviewed adapter used by the
+Hermes deployment. It imports this repository from `AMBIENTWILL_APP` (or from
+its own checkout when run in place) and must run with an interpreter that can
+import Hermes' public `SessionDB` API.
+
+The private Weixin recipient must never be committed. Configure it with
+`AMBIENTWILL_TARGET`, or place the complete `weixin:...` destination in
+`/root/.local/share/ambientwill-hermes/target.txt` with mode `0600`. The
+adapter fails closed when the target is missing or the file is too permissive.
+`HERMES_STATE_DB` may override the default Hermes state database path.
+
+A successful outbound delivery creates a `sent` receipt and is appended to the
+captured Hermes session as an assistant message. It does **not** count as user
+feedback. A later pass records feedback only after a genuine user message from
+the configured Weixin peer, excluding only explicit Hermes-internal injection
+prefixes. Receipt fields and `platform_message_id=ambientwill:<event_id>` make
+both reconciliation paths idempotent after a crash.
+
+When Hermes intentionally returns silence, the adapter records `suppressed` and
+uses the public `outbox-cancel` CLI to move that plan to `cancelled`; otherwise a
+never-sent plan would pollute `unanswered_count`, daily limits, and cooldowns.
+The cancellation is receipt-marked and reconciled after crashes. Ambiguous
+`delivery_unknown` events remain planned conservatively because they may have
+reached the recipient; they are never rewritten as feedback or transcript.
+
 ## Recurring Desire Progress
 
 `progress_policy.py` is a pure, deterministic policy for one narrow recovery

@@ -1126,6 +1126,41 @@ class Storage:
             )
             connection.commit()
 
+    def cancel_outbox(self, event_id: str) -> str:
+        """Idempotently cancel one planned outbox event."""
+        with TickLock(self.lock_path), self.connect() as connection:
+            try:
+                connection.execute("BEGIN IMMEDIATE")
+                row = connection.execute(
+                    "SELECT state FROM outbox WHERE event_id = ?", (event_id,)
+                ).fetchone()
+                if row is None:
+                    raise ValueError(f"outbox event not found: {event_id}")
+                state = str(row["state"])
+                if state == "cancelled":
+                    connection.commit()
+                    return state
+                if state != "planned":
+                    raise ValueError(
+                        f"cannot cancel outbox event {event_id} from state {state}"
+                    )
+                cursor = connection.execute(
+                    """
+                    UPDATE outbox SET state = 'cancelled'
+                    WHERE event_id = ? AND state = 'planned'
+                    """,
+                    (event_id,),
+                )
+                if cursor.rowcount != 1:
+                    raise sqlite3.IntegrityError(
+                        "outbox state changed during cancellation"
+                    )
+                connection.commit()
+                return "cancelled"
+            except Exception:
+                connection.rollback()
+                raise
+
     def unanswered_count(self, at: datetime) -> int:
         feedback = self.last_feedback_at()
         with self.connect() as connection:

@@ -190,6 +190,13 @@ def build_parser() -> argparse.ArgumentParser:
     feedback.add_argument("--at", required=True, help="aware ISO-8601 feedback time")
     _add_json(feedback)
 
+    outbox_cancel = subparsers.add_parser(
+        "outbox-cancel", help="cancel one planned shadow outbox event"
+    )
+    _add_data_dir(outbox_cancel)
+    outbox_cancel.add_argument("--event-id", required=True)
+    _add_json(outbox_cancel)
+
     events = subparsers.add_parser("events", help="list recent WakeEvents")
     _add_data_dir(events)
     events.add_argument("--limit", type=int, default=50)
@@ -455,6 +462,15 @@ def _run(args: argparse.Namespace) -> tuple[dict[str, Any], str]:
             "ok": True,
             "last_feedback_at": at.isoformat(),
         }, f"Recorded shadow feedback at {at.isoformat()}"
+
+    if args.command == "outbox-cancel":
+        storage = _writable_storage(args.data_dir)
+        state = storage.cancel_outbox(args.event_id)
+        return {
+            "ok": True,
+            "event_id": args.event_id,
+            "state": state,
+        }, f"Cancelled shadow outbox event {args.event_id}"
 
     if args.command == "events":
         if args.limit < 1:

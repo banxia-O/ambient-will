@@ -87,3 +87,29 @@ def test_status_reports_last_feedback(tmp_path: Path, capsys) -> None:
     payload = json.loads(capsys.readouterr().out)
 
     assert payload["last_feedback_at"] == aware.isoformat()
+
+
+def test_outbox_cancel_cli_is_idempotent_and_removes_unanswered_plan(
+    store, policy, capsys
+) -> None:
+    store.add_urge(make_urge())
+    Engine(policy, store).tick(at=NOW)
+    event_id = str(store._outbox_rows()[0]["event_id"])
+    assert store.unanswered_count(NOW) == 1
+
+    command = [
+        "outbox-cancel",
+        "--data-dir",
+        str(store.path.parent),
+        "--event-id",
+        event_id,
+        "--json",
+    ]
+    assert main(command) == 0
+    first = json.loads(capsys.readouterr().out)
+    assert first == {"event_id": event_id, "ok": True, "state": "cancelled"}
+    assert store.unanswered_count(NOW) == 0
+
+    assert main(command) == 0
+    second = json.loads(capsys.readouterr().out)
+    assert second == first
